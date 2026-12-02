@@ -30,3 +30,15 @@ class PublishAttempt(SQLModel, table=True):
     external_url: Optional[str] = None
     error: Optional[str] = None
     attempted_at: datetime = Field(default_factory=utcnow)
+class MockPost(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    platform: str
+    text: str
+    idempotency_key: str = Field(unique=True, index=True)
+    created_at: datetime = Field(default_factory=utcnow)
+class SentMessage(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    platform: str
+    idempotency_key: str = Field(unique=True, index=True)
+    external_url: str
+    created_at: datetime = Field(default_factory=utcnow)
