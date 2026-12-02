@@ -75,3 +75,58 @@ idempotency_key : 1:2027-01-01T10:00:00+00:00
 ```
 
 The key is built from the variant id and the UTC time, so equal moments always produce equal keys. The `idempotency_key` column is also UNIQUE in the database as a second safety net.
+
+
+## 6. Adapter layer: one interface, one real adapter, two mocks
+
+`SocialPublisher` (`app/publishers/base.py`) has one method, `publish(text, idempotency_key)`. Implementations: `TelegramPublisher` (real), `MockXPublisher` and `MockLinkedInPublisher` (record to the `mockpost` table). The app only calls `get_publisher()` (`app/publishers/registry.py`), which reads `PUBLISHER` from the environment.
+
+Swapping the adapter changes configuration only:
+
+```powershell
+$env:PUBLISHER = "telegram"
+.\.venv\Scripts\python.exe -c "from app.publishers.registry import get_publisher; p = get_publisher(); print(type(p).__name__, p.name)"
+$env:PUBLISHER = "mock_x"
+.\.venv\Scripts\python.exe -c "from app.publishers.registry import get_publisher; p = get_publisher(); print(type(p).__name__, p.name)"
+```
+
+```
+TelegramPublisher telegram
+MockXPublisher mock_x
+```
+
+The same `publish_slot(1)` call from `app/publish_service.py` published through the mock when `PUBLISHER=mock_x`:
+
+```
+first : external_url='mock://mock_x/2' ... result='success'
+```
+
+An unknown name fails loudly:
+
+```
+ValueError: unknown PUBLISHER 'tiktok'. Choose one of: telegram, mock_x, mock_linkedin
+```
+
+## 7. Idempotent publish to the real target
+
+Variant 3 was approved and scheduled (slot 2), then published twice through the real Telegram adapter:
+
+```powershell
+$env:PUBLISHER = "telegram"
+.\.venv\Scripts\python.exe -c "from app.publish_service import publish_slot; f = publish_slot(2); print('first :', f.result, f.external_url, f.error); print('second:', publish_slot(2))"
+```
+
+```
+first : success https://t.me/studiotesttakanashi/4 None
+second: None
+```
+
+The channel shows exactly one new message, and the link opens it. The second call returns `None` because the slot is already `done`. Two further layers protect this: the adapter stores each idempotency key in the `sentmessage` table and returns the saved link on a repeat, and the key columns are UNIQUE in the database.
+
+The same check at adapter level, with the same key sent twice:
+
+```
+first : PublishResult(success=True, external_url='https://t.me/studiotesttakanashi/3', error=None)
+second: PublishResult(success=True, external_url='https://t.me/studiotesttakanashi/3', error=None)
+rows stored: 1
+```
