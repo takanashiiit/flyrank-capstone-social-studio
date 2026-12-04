@@ -130,3 +130,46 @@ first : PublishResult(success=True, external_url='https://t.me/studiotesttakanas
 second: PublishResult(success=True, external_url='https://t.me/studiotesttakanashi/3', error=None)
 rows stored: 1
 ```
+
+## 8. Durable scheduling: a worker killed mid-publish resumes with zero duplicates
+
+The worker (`app/worker.py`) polls the database for due slots. Slots live in the `slot` table, so scheduled work survives a restart. Publishing first claims a slot with one atomic SQL update (`pending` to `publishing`), so two workers can never publish the same slot. On startup the worker moves slots left in `publishing` (a worker died) back to `pending`.
+
+To make the crash easy to cause, the mock adapter has a test hook, `MOCK_PUBLISH_DELAY_SECONDS`, that makes it wait before posting.
+
+Steps: slot 8 was scheduled in the past (already due). The worker was started with a 60 second delay and killed with Ctrl+C about 10 seconds later, in the middle of the publish:
+
+```powershell
+$env:PUBLISHER = "mock_x"
+$env:MOCK_PUBLISH_DELAY_SECONDS = "60"
+.\.venv\Scripts\python.exe -m app.worker
+```
+
+State after the crash:
+
+```
+slot 8 status: publishing
+attempts for slot 8: 0
+```
+
+The worker was then restarted without the delay:
+
+```powershell
+Remove-Item Env:MOCK_PUBLISH_DELAY_SECONDS
+.\.venv\Scripts\python.exe -m app.worker
+```
+
+```
+worker started, recovered 1 stuck slot(s)
+attempted 1 slot(s)
+```
+
+Final state:
+
+```
+slot 8 status: done
+attempts for slot 8: [('success', 'mock://mock_x/8')]
+mock posts for slot 8: 1
+```
+
+One successful attempt and one stored post: the crash caused no duplicate.

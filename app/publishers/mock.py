@@ -1,3 +1,5 @@
+import os
+import time
 from sqlmodel import Session, select
 from app.database import engine
 from app.models import MockPost
@@ -5,6 +7,9 @@ from app.publishers.base import PublishResult, SocialPublisher
 class MockPublisher(SocialPublisher):
     """Records what it WOULD post in the database instead of calling a real platform."""
     def publish(self, text: str, idempotency_key: str) -> PublishResult:
+        delay = float(os.getenv("MOCK_PUBLISH_DELAY_SECONDS", "0"))
+        if delay:
+            time.sleep(delay)  # test hook: gives you time to kill the worker mid-publish
         with Session(engine) as session:
             existing = session.exec(
                 select(MockPost).where(MockPost.idempotency_key == idempotency_key)
