@@ -173,3 +173,37 @@ mock posts for slot 8: 1
 ```
 
 One successful attempt and one stored post: the crash caused no duplicate.
+
+## 9. One command start, and a real publish through Docker (Probe 4)
+
+```powershell
+docker compose up --build
+```
+
+This starts the API (which first seeds a sample post with three draft variants) and the worker, sharing one database volume. Variant 1 was approved and scheduled two minutes ahead:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/variants/1/approve
+$t = (Get-Date).ToUniversalTime().AddMinutes(2).ToString("yyyy-MM-ddTHH:mm:ssZ")
+$w = @{ scheduled_at = $t } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/variants/1/schedule -ContentType "application/json" -Body $w
+```
+
+After the scheduled time, the worker container published it to the real Telegram channel. `GET /history`:
+
+```
+slot_id          : 1
+variant_platform : x
+result           : success
+external_url     : https://t.me/studiotesttakanashi/5
+error            :
+```
+
+Worker log (`docker compose logs worker`):
+
+```
+worker-1  | worker started, recovered 0 stuck slot(s)
+worker-1  | attempted 1 slot(s)
+```
+
+The link opens the live message in the channel, and the channel shows exactly one new message.
