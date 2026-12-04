@@ -11,7 +11,7 @@ Each variant is validated against its profile before it can reach review.
 - id, title, source_url (nullable), body_markdown, created_at
 **variants**
 - id, post_id, platform, text, status, created_at, updated_at
-- status: draft | approved | rejected | published
+-status (pending | publishing | done | failed)
 **slots** (a variant scheduled at a time)
 - id, variant_id, scheduled_at, status (pending | done), idempotency_key (UNIQUE)
 - idempotency_key = variant_id + scheduled_at, so the same variant in the same slot can only exist once

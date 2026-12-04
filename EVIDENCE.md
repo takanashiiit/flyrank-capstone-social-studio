@@ -207,3 +207,26 @@ worker-1  | attempted 1 slot(s)
 ```
 
 The link opens the live message in the channel, and the channel shows exactly one new message.
+
+## 10. Secrets stay out of the repository
+
+`.env` is listed in `.gitignore` and `.dockerignore`, and `.env.example` (placeholder values only) is the file that ships. Checks run against the full git history:
+
+```powershell
+git ls-files | Select-String -Pattern "^\.env$"
+$tok = (Select-String -Path .env -Pattern '^TELEGRAM_BOT_TOKEN=(.*)$').Matches.Groups[1].Value
+"token length: " + $tok.Length
+git log --all -p | Select-String -SimpleMatch $tok -Quiet
+git log --all -p | Select-String -SimpleMatch "TELEGRAM_CHAT_ID" -Quiet
+```
+
+Results:
+
+```
+(no output)          <- .env is not a tracked file
+token length: 46     <- the real token was loaded for the check
+(no output)          <- the token appears nowhere in the git history
+True                 <- control: the same search does find other text
+```
+
+The token itself is never printed. Docker also reads settings at run time from the environment, so no secret is baked into the image.
