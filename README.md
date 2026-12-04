@@ -52,7 +52,32 @@ The app only calls `get_publisher()` (`app/publishers/registry.py`). Which adapt
 ## Run it
 
 Requirements: Python 3.10 or newer.
+### Quick start (one command, needs Docker)
 
+```bash
+docker compose up --build
+```
+
+This starts the API on http://127.0.0.1:8000 and the worker, which share one database volume. On startup the API seeds a sample post with three draft variants, so there is something to try right away. No account is needed: it defaults to the mock adapter (`PUBLISHER=mock_x`). To publish to a real Telegram channel, copy `.env.example` to `.env` and fill in the Telegram values first.
+
+Try it (PowerShell):
+
+```powershell
+# 1. approve variant 1 and schedule it two minutes from now
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/variants/1/approve
+$t = (Get-Date).ToUniversalTime().AddMinutes(2).ToString("yyyy-MM-ddTHH:mm:ssZ")
+$w = @{ scheduled_at = $t } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/variants/1/schedule -ContentType "application/json" -Body $w
+
+# 2. after the scheduled time, look at the publish history
+Invoke-RestMethod -Uri http://127.0.0.1:8000/history
+```
+
+Or open http://127.0.0.1:8000/docs and use the interactive page.
+
+Stop with `Ctrl+C`, then `docker compose down` (add `-v` to also delete the database for a fresh start).
+
+The rest of this section describes running without Docker.
 ### 1. Install
 
 Windows (PowerShell):
@@ -85,7 +110,7 @@ Edit `.env`. To try the system without any account, set `PUBLISHER=mock_x`. For 
 | `MOCK_PUBLISH_DELAY_SECONDS` | Test hook: makes mock adapters wait before posting |
 
 ### 3. Start the API and the worker (two terminals)
-
+(Run the seed first if you want sample data: `.\.venv\Scripts\python.exe -m app.seed`.)
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app
 ```
@@ -135,3 +160,4 @@ See `EVIDENCE.md` for a proof of each requirement, and `BUILDLOG.md` for how AI 
 - URL ingestion keeps only the page title and paragraph text.
 - Times are stored in UTC. A time sent without a timezone is treated as UTC.
 - No authentication on the API.
+- 
